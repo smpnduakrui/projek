@@ -33,7 +33,11 @@
   <p id="pesan" role="status"></p>
 
   <section id="guru">
-    <h1>Presensi Guru</h1>
+    <header style="text-align:center">
+      <img id="logo" class="hide" alt="Logo sekolah" style="max-width:110px; max-height:110px">
+      <h2 id="sekolah"></h2>
+      <h1>Presensi Guru</h1>
+    </header>
     <div id="langkahNip">
       <input id="nip" inputmode="numeric" placeholder="Masukkan NIP" oninput="cariNama()">
       <p id="identitas" role="status" style="white-space: pre-line; font-weight: 600"></p>
@@ -64,6 +68,7 @@
       <button onclick="menu('mBulan')">Rekap bulanan</button>
       <button onclick="menu('mLokasi')">Lokasi</button>
       <button onclick="menu('mAdmin')">Administrator</button>
+      <button onclick="menu('mSekolah')">Sekolah</button>
     </nav>
     <div id="mGuru"><h1>Data guru</h1>
     <input id="fNip" inputmode="numeric" placeholder="NIP">
@@ -104,6 +109,7 @@
     <select id="eStatus"><option>Tepat waktu</option><option>Terlambat</option><option>Izin</option><option>Sakit</option><option>Alpa</option></select>
     <label>Jam masuk <input id="eMasuk" type="time"></label>
     <label>Jam pulang <input id="ePulang" type="time"></label>
+    <label>Surat izin/sakit (opsional, JPG/PNG/PDF, maks. 1 MB) <input id="eSurat" type="file" accept="image/jpeg,image/png,application/pdf"></label>
     <button onclick="atur()">Simpan kehadiran</button>
     </div>
     <div id="mLokasi"><h1>Lokasi presensi</h1>
@@ -118,8 +124,14 @@
       <input id="aUser" placeholder="Username baru" autocapitalize="none">
       <input id="aNama" placeholder="Nama lengkap">
       <input id="aPass" type="password" placeholder="Password (min. 8 karakter)">
-      <button onclick="tambah()">Tambah administrator</button>
+      <button id="aSimpan" onclick="tambah()">Tambah administrator</button>
+      <button class="alt" onclick="formAdmin()">Batal</button>
       <div class="tabel"><table id="tAdmin"></table></div>
+    </div>
+    <div id="mSekolah"><h1>Identitas sekolah</h1>
+      <input id="sNama" placeholder="Nama sekolah">
+      <label>Logo sekolah (gambar) <input id="sLogo" type="file" accept="image/*"></label>
+      <button onclick="simpanSekolah()">Simpan identitas</button>
     </div>
     <button class="alt" onclick="token = ''; tampil('guru')">Keluar</button>
   </section>
@@ -131,7 +143,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbwqs7uFKTHu33TvpHBvKVcl2_MuhnUdZS5-frQA3BxY060yJPadbfN3-pLunP38FxfF4Q/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxUVm3ORFhX0gwrtjVgr-LP_1E_uUgj0-x9U_cGJ18lizKSyKW24vl-Mop8oRwJ7d_BPg/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -146,7 +158,7 @@
     return h.data;
   }
   function menu(id) {
-    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin'].forEach(m => {
+    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin', 'mSekolah'].forEach(m => {
       $(m).classList.toggle('hide', m !== id);
       document.querySelector(`nav button[onclick*="${m}"]`).classList.toggle('alt', m !== id);
     });
@@ -228,6 +240,7 @@
     gambarJadwal(await panggil('getJadwal', token));
     const l = await panggil('getLokasi', token) || {};
     ['lat', 'lng', 'radius'].forEach(k => $(k).value = l[k] ?? '');
+    formAdmin();
     gambarAdmin(await panggil('daftarAdmin', token));
     gambarGuru(await panggil('daftarGuru', token));
   }
@@ -276,7 +289,7 @@
     $('tHarian').textContent = '';
     if (!data.length) return info('Belum ada presensi pada rentang tanggal ini.');
     const judul = $('tHarian').insertRow();
-    ['Tanggal', 'NIP', 'Nama', 'Absen masuk', 'Absen pulang', 'Keterangan', 'Foto masuk', 'Foto pulang', 'Aksi'].forEach(x => sel(judul, x));
+    ['Tanggal', 'NIP', 'Nama', 'Absen masuk', 'Absen pulang', 'Keterangan', 'Foto masuk / Surat', 'Foto pulang', 'Aksi'].forEach(x => sel(judul, x));
     data.forEach(r => {
       const tr = $('tHarian').insertRow();
       r.slice(0, 6).forEach(x => sel(tr, x));
@@ -360,7 +373,8 @@
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
   }
   async function atur() {
-    await panggil('aturPresensi', token, $('eTgl').value, $('eNip').value, $('eStatus').value, $('eMasuk').value, $('ePulang').value);
+    await panggil('aturPresensi', token, $('eTgl').value, $('eNip').value, $('eStatus').value, $('eMasuk').value, $('ePulang').value, await bacaSurat());
+    $('eSurat').value = '';
     await lihat();
     info('Kehadiran tersimpan.');
   }
@@ -381,6 +395,7 @@
       const tr = $('tAdmin').insertRow();
       sel(tr, u);
       sel(tr, nama);
+      sel(tr, tombol('Edit', () => formAdmin(u, nama)));
       sel(tr, u === 'admin' ? 'Akun utama' : tombol('Hapus', async e => {
         const b = e.target;
         if (b.textContent === 'Hapus') return b.textContent = 'Yakin hapus?';
@@ -388,11 +403,52 @@
       }));
     });
   }
-  async function tambah() {
-    gambarAdmin(await panggil('tambahAdmin', token, $('aUser').value, $('aNama').value, $('aPass').value));
-    ['aUser', 'aNama', 'aPass'].forEach(k => $(k).value = '');
-    info('Administrator ditambahkan.');
+  let editAdmin = '';
+  function formAdmin(u = '', nama = '') {
+    editAdmin = u;
+    $('aUser').value = u;
+    $('aUser').readOnly = !!u;
+    $('aNama').value = nama;
+    $('aPass').value = '';
+    $('aPass').placeholder = u ? 'Password baru (kosongkan jika tetap)' : 'Password (min. 8 karakter)';
+    $('aSimpan').textContent = u ? 'Simpan perubahan' : 'Tambah administrator';
   }
+  async function tambah() {
+    const isi = [$('aNama').value, $('aPass').value];
+    gambarAdmin(editAdmin ? await panggil('ubahAdmin', token, editAdmin, ...isi)
+      : await panggil('tambahAdmin', token, $('aUser').value, ...isi));
+    formAdmin();
+    info('Data administrator tersimpan.');
+  }
+  async function bacaSurat() {
+    const f = $('eSurat').files[0];
+    if (!f) return '';
+    if (f.size > 1048576) { info('Ukuran surat melebihi 1 MB.'); throw new Error('Surat terlalu besar'); }
+    return new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+  }
+  function pasangSekolah(d) {
+    $('sekolah').textContent = d.nama;
+    $('sNama').value = d.nama;
+    if (d.logo) $('logo').src = d.logo;
+    $('logo').classList.toggle('hide', !d.logo);
+  }
+  async function simpanSekolah() {
+    let logo = '';
+    const f = $('sLogo').files[0];
+    if (f) {
+      const img = await createImageBitmap(f), skala = Math.min(1, 240 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = img.width * skala;
+      c.height = img.height * skala;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      logo = c.toDataURL('image/png');
+    }
+    pasangSekolah(await panggil('setSekolah', token, $('sNama').value, logo));
+    $('sLogo').value = '';
+    info('Identitas sekolah tersimpan.');
+  }
+  fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: 'getSekolah', args: [] }) })
+    .then(r => r.json()).then(h => h.data && pasangSekolah(h.data)).catch(() => {});
   function simpanFile(f) {
     const a = document.createElement('a');
     a.href = `data:${f.tipe};base64,${f.data}`;
