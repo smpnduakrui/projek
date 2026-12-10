@@ -82,13 +82,18 @@
 
     </div>
     <div id="mJadwal"><h1>Jadwal harian</h1>
-    <p>Kosongkan ketiga jam untuk hari libur.</p>
+    <p>Kosongkan semua jam untuk libur mingguan. Batas pulang boleh dikosongkan.</p>
     <div class="tabel"><table id="tJadwal"></table></div>
     <button onclick="simpanJadwal()">Simpan jadwal</button>
+    <h1>Hari libur</h1>
+    <input id="lTgl" type="date">
+    <input id="lKet" placeholder="Keterangan, contoh: Libur semester" maxlength="60">
+    <button onclick="tambahLibur()">Simpan hari libur</button>
+    <div class="tabel"><table id="tLibur"></table></div>
 
     </div>
     <div id="mBulan"><h1>Rekap bulanan</h1>
-    <p>Tiap kotak tanggal: jam masuk (atas) dan jam pulang (bawah). (T) = terlambat, I = izin, S = sakit, A = alpa.</p>
+    <p>Tiap kotak tanggal: jam masuk (atas) dan jam pulang (bawah). (T) = terlambat, I = izin, S = sakit, A = alpa, L = libur.</p>
     <input id="bulan" type="month">
     <button onclick="lihatBulanan()">Tampilkan</button>
     <button class="alt" onclick="unduhBulanan('xlsx')">Unduh Excel</button>
@@ -143,7 +148,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbxUVm3ORFhX0gwrtjVgr-LP_1E_uUgj0-x9U_cGJ18lizKSyKW24vl-Mop8oRwJ7d_BPg/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzFZ1MikEHwE4rl3bENiXccozuF96pSNEa_Lktz-jYpSdiJNoOVkj3kcfx1g3hpuK-r4g/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -240,6 +245,7 @@
     gambarJadwal(await panggil('getJadwal', token));
     const l = await panggil('getLokasi', token) || {};
     ['lat', 'lng', 'radius'].forEach(k => $(k).value = l[k] ?? '');
+    gambarLibur(await panggil('getLibur', token));
     formAdmin();
     gambarAdmin(await panggil('daftarAdmin', token));
     gambarGuru(await panggil('daftarGuru', token));
@@ -309,6 +315,9 @@
         $('ePulang').value = r[4] === '-' ? '' : r[4].slice(0, 5);
         $('eStatus').scrollIntoView();
       }));
+      const aksi = tr.cells[tr.cells.length - 1];
+      if (r[4] !== '-') aksi.append(tombolYakin('Reset pulang', () => hapus(r[0], r[1], true)));
+      aksi.append(tombolYakin('Hapus', () => hapus(r[0], r[1], false)));
     });
   }
   async function unduh(format) {
@@ -326,22 +335,22 @@
   function gambarJadwal(j) {
     $('tJadwal').textContent = '';
     const judul = $('tJadwal').insertRow();
-    ['Hari', 'Jam masuk', 'Batas terlambat', 'Jam pulang'].forEach(x => sel(judul, x));
+    ['Hari', 'Jam masuk', 'Batas terlambat', 'Jam pulang', 'Batas pulang'].forEach(x => sel(judul, x));
     j.forEach((h, i) => {
       const tr = $('tJadwal').insertRow();
       sel(tr, HARI[i]);
-      ['masuk', 'batas', 'pulang'].forEach(k => {
+      ['masuk', 'batas', 'pulang', 'akhir'].forEach(k => {
         const x = document.createElement('input');
         x.type = 'time';
-        x.value = h[k];
+        x.value = h[k] || '';
         sel(tr, x);
       });
     });
   }
   async function simpanJadwal() {
     const j = [...$('tJadwal').rows].slice(1).map(tr => {
-      const [masuk, batas, pulang] = [...tr.querySelectorAll('input')].map(x => x.value);
-      return { masuk, batas, pulang };
+      const [masuk, batas, pulang, akhir] = [...tr.querySelectorAll('input')].map(x => x.value);
+      return { masuk, batas, pulang, akhir };
     });
     await panggil('setJadwal', token, j);
     info('Jadwal tersimpan.');
@@ -449,6 +458,34 @@
   }
   fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: 'getSekolah', args: [] }) })
     .then(r => r.json()).then(h => h.data && pasangSekolah(h.data)).catch(() => {});
+  function tombolYakin(teks, aksi) {
+    return tombol(teks, e => {
+      const b = e.target;
+      if (b.textContent === teks) return b.textContent = 'Yakin ' + teks.toLowerCase() + '?';
+      b.disabled = true;
+      aksi().catch(() => b.disabled = false);
+    });
+  }
+  async function hapus(tgl, nip, hanyaPulang) {
+    await panggil('hapusPresensi', token, tgl, nip, hanyaPulang);
+    await lihat();
+    info(hanyaPulang ? 'Absen pulang direset.' : 'Data presensi dihapus.');
+  }
+  function gambarLibur(data) {
+    $('tLibur').textContent = '';
+    data.forEach(([tgl, ket]) => {
+      const tr = $('tLibur').insertRow();
+      sel(tr, tgl);
+      sel(tr, ket);
+      sel(tr, tombolYakin('Hapus', async () => gambarLibur(await panggil('setLibur', token, tgl, ''))));
+    });
+  }
+  async function tambahLibur() {
+    if (!$('lKet').value.trim()) return info('Isi keterangan libur.');
+    gambarLibur(await panggil('setLibur', token, $('lTgl').value, $('lKet').value.trim()));
+    $('lTgl').value = $('lKet').value = '';
+    info('Hari libur tersimpan.');
+  }
   function simpanFile(f) {
     const a = document.createElement('a');
     a.href = `data:${f.tipe};base64,${f.data}`;
