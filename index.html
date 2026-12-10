@@ -21,6 +21,8 @@
   main.lebar { max-width: 1200px; }
   #tHarian td, #tBulan td, #tTukin td { white-space: pre-line; border: 1px solid #d5e4e1; font-size: .85rem; }
   #tHarian tr:first-child, #tBulan tr:first-child { font-weight: 700; background: #d5e4e1; }
+  tr.hide { display: none; }
+  .halaman select { width: auto; margin: 0 8px; }
   #pesan { padding: 12px; border-radius: 8px; background: #ffe9a8; }
   #pesan:empty { display: none; }
   .tabel { overflow-x: auto; }
@@ -36,7 +38,7 @@
     <header style="text-align:center">
       <img id="logo" class="hide" alt="Logo sekolah" style="max-width:110px; max-height:110px">
       <h2 id="sekolah"></h2>
-      <h1>e-Presensi</h1>
+      <h1>e-Presensi </h1>
     </header>
     <div id="langkahNip">
       <input id="nip" inputmode="numeric" placeholder="Masukkan NIP" oninput="cariNama()">
@@ -163,7 +165,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbzoO75eHqe5AiSxMCBgbmyoS1mLCfobgsU49unYO7rP4o0KYlLHwYJNBoXYGlcxl9i22g/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbyTnFyzmt31O8mtdcPL-lGL4V8m0tBWH4GcnkYnxKo9Jjr4uO5tXRrwMFluUnJOZkw02g/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -258,12 +260,21 @@
     tampil('admin');
     menu('mGuru');
     isiForm();
-    gambarJadwal(await panggil('getJadwal', token));
-    gambarLokasi(await panggil('getLokasi', token));
-    gambarLibur(await panggil('getLibur', token));
+    await muatData();
+  }
+  // Tiap daftar dimuat sendiri: satu kegagalan tidak mengosongkan yang lain
+  async function muatData() {
     formAdmin();
-    gambarAdmin(await panggil('daftarAdmin', token));
-    gambarGuru(await panggil('daftarGuru', token));
+    const gagal = [];
+    for (const [nama, fn, gambar] of [
+      ['versi', 'versi', v => { if (v !== 13) throw new Error('versi lama'); }],
+      ['data guru', 'daftarGuru', gambarGuru], ['jadwal', 'getJadwal', gambarJadwal],
+      ['lokasi', 'getLokasi', gambarLokasi], ['hari libur', 'getLibur', gambarLibur],
+      ['administrator', 'daftarAdmin', gambarAdmin]]) {
+      try { gambar(await panggil(fn, ...(fn === 'versi' ? [] : [token]))); }
+      catch (e) { gagal.push(`${nama} (${e.message})`); }
+    }
+    if (gagal.length) info('Gagal memuat: ' + gagal.join('; ') + '. Pastikan Code.gs terbaru sudah di-deploy sebagai Versi baru.');
   }
 
   function sel(tr, isi) {
@@ -552,6 +563,32 @@
   async function unduhTukin(format) {
     simpanFile(await panggil('unduhTukin', token, $('kBulan').value, format));
   }
+  function pasangHalaman(id, judul) { // judul = jumlah baris judul
+    const tabel = $(id), nav = document.createElement('div'), ukuran = document.createElement('select');
+    nav.className = 'halaman';
+    [5, 10, 15, 20, 25, 50].forEach(n => ukuran.add(new Option(n + ' baris', n)));
+    ukuran.value = 10;
+    const ket = document.createElement('span');
+    let hal = 1;
+    const atur = () => {
+      const baris = [...tabel.rows].slice(judul), n = Number(ukuran.value);
+      const total = Math.max(1, Math.ceil(baris.length / n));
+      hal = Math.min(Math.max(hal, 1), total);
+      baris.forEach((tr, i) => tr.classList.toggle('hide', i < (hal - 1) * n || i >= hal * n));
+      ket.textContent = ` Halaman ${hal} dari ${total} (${baris.length} data) `;
+      sebelum.disabled = hal === 1;
+      lanjut.disabled = hal === total;
+    };
+    const sebelum = tombol('‹ Sebelumnya', () => { hal--; atur(); });
+    const lanjut = tombol('Berikutnya ›', () => { hal++; atur(); });
+    ukuran.onchange = () => { hal = 1; atur(); };
+    nav.append('Tampilkan', ukuran, sebelum, ket, lanjut);
+    tabel.parentElement.after(nav);
+    new MutationObserver(atur).observe(tabel, { childList: true, subtree: true });
+    atur();
+  }
+  ['tGuru', 'tLibur', 'tAdmin'].forEach(id => pasangHalaman(id, 0));
+  ['tHarian', 'tBulan', 'tTukin'].forEach(id => pasangHalaman(id, 1));
   function simpanFile(f) {
     const a = document.createElement('a');
     a.href = `data:${f.tipe};base64,${f.data}`;
