@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presensi Guru</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #eef3f2; color: #12312f; }
+  main { max-width: 640px; margin: auto; padding: 20px; }
+  h1 { font-size: 1.6rem; }
+  input, button { font: inherit; padding: 12px; border-radius: 8px; border: 1px solid #9bb5b1; }
+  input { width: 100%; margin-bottom: 10px; background: #fff; }
+  button { background: #0f5e56; color: #fff; border: 0; cursor: pointer; margin: 0 4px 8px 0; }
+  button.alt { background: #d5e4e1; color: #12312f; }
+  button:disabled { opacity: .5; }
+  .hide { display: none; }
+  video { display: block; width: 100%; max-width: 360px; margin: 0 auto 12px; border-radius: 16px; background: #000; transform: scaleX(-1); }
+  #pesan { padding: 12px; border-radius: 8px; background: #ffe9a8; }
+  #pesan:empty { display: none; }
+  .tabel { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 20px; }
+  td { padding: 8px; border-bottom: 1px solid #d5e4e1; }
+</style>
+</head>
+<body>
+<main>
+  <p id="pesan" role="status"></p>
+
+  <section id="guru">
+    <h1>Presensi Guru</h1>
+    <div id="langkahNip">
+      <input id="nip" inputmode="numeric" placeholder="Masukkan NIP">
+      <button onclick="mulai()">Buka kamera</button>
+      <button class="alt" onclick="tampil('masuk')">Login admin</button>
+    </div>
+    <div id="langkahFoto" class="hide">
+      <p id="nama"></p>
+      <video id="video" autoplay playsinline muted></video>
+      <button id="rekam" onclick="rekam()">Scan wajah dan presensi</button>
+      <button class="alt" onclick="selesai()">Batal</button>
+    </div>
+  </section>
+
+  <section id="masuk" class="hide">
+    <h1>Login admin</h1>
+    <input id="pass" type="password" placeholder="Password">
+    <button onclick="masukAdmin()">Masuk</button>
+    <button class="alt" onclick="tampil('guru')">Kembali</button>
+  </section>
+
+  <section id="admin" class="hide">
+    <h1>Data guru</h1>
+    <input id="fNip" inputmode="numeric" placeholder="NIP">
+    <input id="fNama" placeholder="Nama guru">
+    <button onclick="simpan()">Simpan guru</button>
+    <button class="alt" onclick="isiForm()">Kosongkan</button>
+    <div class="tabel"><table id="tGuru"></table></div>
+
+    <h1>Rekap presensi</h1>
+    <label>Dari <input id="dari" type="date"></label>
+    <label>Sampai <input id="sampai" type="date"></label>
+    <button onclick="lihat()">Tampilkan</button>
+    <button class="alt" onclick="unduh('xlsx')">Unduh Excel</button>
+    <button class="alt" onclick="unduh('pdf')">Unduh PDF</button>
+    <div class="tabel"><table id="tRekap"></table></div>
+    <button class="alt" onclick="token = ''; tampil('guru')">Keluar</button>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let token = '', nipLama = '';
+
+  const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
+  // GANTI dengan URL deployment Apps Script (berakhiran /exec)
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzFNBVlQJfAXKNgopIL-3KAufyTsxPFIw2cchJyZkTyjZWvKfpQsG4oIOSIEmoOcuwjtg/exec';
+  async function panggil(fn, ...args) {
+    info('Memproses…');
+    let h;
+    try {
+      const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn, args }) });
+      h = await r.json();
+    } catch (e) {
+      h = { error: 'Tidak bisa terhubung ke server. Periksa internet dan URL aplikasi.' };
+    }
+    if (h.error) { info(h.error); throw new Error(h.error); }
+    info('');
+    return h.data;
+  }
+  function tampil(id) {
+    ['guru', 'masuk', 'admin'].forEach(s => $(s).classList.toggle('hide', s !== id));
+    info('');
+  }
+
+  let stream = null;
+  async function mulai() {
+    const nama = await panggil('cekGuru', $('nip').value);
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+    } catch (e) {
+      return info('Kamera tidak bisa dibuka (' + e.name + '). Izinkan akses kamera dan buka di Chrome/Safari.');
+    }
+    $('video').srcObject = stream;
+    $('nama').textContent = nama + ', hadapkan wajah ke kamera.';
+    $('langkahNip').classList.add('hide');
+    $('langkahFoto').classList.remove('hide');
+  }
+  function selesai() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    $('nip').value = '';
+    $('langkahNip').classList.remove('hide');
+    $('langkahFoto').classList.add('hide');
+  }
+  async function rekam() {
+    const v = $('video');
+    if (!v.videoWidth) return info('Kamera belum siap. Coba lagi.');
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 480 * v.videoHeight / v.videoWidth;
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    $('rekam').disabled = true;
+    try {
+      const hasil = await panggil('simpanPresensi', $('nip').value, c.toDataURL('image/jpeg', 0.8));
+      selesai();
+      info(hasil);
+    } finally { $('rekam').disabled = false; }
+  }
+
+  async function masukAdmin() {
+    token = await panggil('login', $('pass').value);
+    $('pass').value = '';
+    $('tRekap').textContent = '';
+    const d = new Date(), hari = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    $('dari').value = hari.slice(0, 8) + '01';
+    $('sampai').value = hari;
+    tampil('admin');
+    isiForm();
+    gambarGuru(await panggil('daftarGuru', token));
+  }
+
+  function sel(tr, isi) {
+    const td = tr.insertCell();
+    td.append(isi);
+  }
+  function tombol(teks, aksi) {
+    const b = document.createElement('button');
+    b.textContent = teks;
+    b.className = 'alt';
+    b.onclick = aksi;
+    return b;
+  }
+  function isiForm(nip = '', nama = '') {
+    nipLama = nip;
+    $('fNip').value = nip;
+    $('fNama').value = nama;
+  }
+  function gambarGuru(data) {
+    $('tGuru').textContent = '';
+    data.forEach(([nip, nama]) => {
+      const tr = $('tGuru').insertRow();
+      sel(tr, nip);
+      sel(tr, nama);
+      sel(tr, tombol('Edit', () => { isiForm(nip, nama); $('fNama').focus(); }));
+      sel(tr, tombol('Hapus', async e => {
+        const b = e.target;
+        if (b.textContent === 'Hapus') return b.textContent = 'Yakin hapus?';
+        gambarGuru(await panggil('hapusGuru', token, nip));
+        isiForm();
+      }));
+    });
+  }
+  async function simpan() {
+    gambarGuru(await panggil('simpanGuru', token, nipLama, $('fNip').value, $('fNama').value));
+    isiForm();
+    info('Data guru tersimpan.');
+  }
+  async function lihat() {
+    const data = await panggil('rekap', token, $('dari').value, $('sampai').value);
+    $('tRekap').textContent = '';
+    if (!data.length) return info('Belum ada presensi pada rentang tanggal ini.');
+    data.forEach(([tgl, jam, nip, nama, jenis, url]) => {
+      const tr = $('tRekap').insertRow();
+      [tgl, jam, nama, jenis].forEach(x => sel(tr, x));
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.textContent = 'Foto';
+      sel(tr, a);
+    });
+  }
+  async function unduh(format) {
+    const f = await panggil('unduh', token, $('dari').value, $('sampai').value, format);
+    const a = document.createElement('a');
+    a.href = `data:${f.tipe};base64,${f.data}`;
+    a.download = f.nama;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+</script>
+</body>
+</html>
