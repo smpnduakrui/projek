@@ -143,6 +143,12 @@
       <input id="sNama" placeholder="Nama instansi">
       <label>Logo instansi (gambar) <input id="sLogo" type="file" accept="image/*"></label>
       <button onclick="simpanSekolah()">Simpan identitas</button>
+      <h1>Data atasan (penanda tangan)</h1>
+      <input id="tTempat" placeholder="Tempat tanda tangan, contoh: Krui">
+      <label>Tanggal tanda tangan (kosong = tanggal unduh) <input id="tTanggal" type="date"></label>
+      <input id="tNama" placeholder="Nama Kepala">
+      <input id="tNip" inputmode="numeric" placeholder="NIP Kepala (jika ada)">
+      <button onclick="simpanAtasan()">Simpan data atasan</button>
     </div>
     <div id="mTukin"><h1>Tunjangan kinerja</h1>
       <p>Potongan = persentase × total Tukin × jumlah kejadian. Izin tidak dipotong.</p>
@@ -168,7 +174,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbwigQ3gQLwBMbPdyuDEy9LDMMmXNaozNYR1zsJE0FFH4r-IINpKBU2mOox-ZuX43knokQ/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxmCCwCBqsd4nkkKIphqe8QcCTkqr78-TvAwX4IaztiUYXvTawRbvcPn8mXPgIe0jEdaQ/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -279,10 +285,10 @@
     formAdmin();
     const gagal = [];
     for (const [nama, fn, gambar] of [
-      ['versi', 'versi', v => { if (v !== 15) throw new Error('versi lama'); }],
+      ['versi', 'versi', v => { if (v !== 16) throw new Error('versi lama'); }],
       ['data guru', 'daftarGuru', gambarGuru], ['jadwal', 'getJadwal', gambarJadwal],
       ['lokasi', 'getLokasi', gambarLokasi], ['hari libur', 'getLibur', gambarLibur],
-      ['administrator', 'daftarAdmin', gambarAdmin]]) {
+      ['administrator', 'daftarAdmin', gambarAdmin], ['data atasan', 'getAtasan', isiAtasan]]) {
       try { gambar(await panggil(fn, ...(fn === 'versi' ? [] : [token]))); }
       catch (e) { gagal.push(`${nama} (${e.message})`); }
     }
@@ -605,6 +611,14 @@
   }
   ['tGuru', 'tLibur', 'tAdmin'].forEach(id => pasangHalaman(id, 0));
   ['tHarian', 'tBulan', 'tTukin'].forEach(id => pasangHalaman(id, 1));
+  const ATASAN = { tempat: 'tTempat', tanggal: 'tTanggal', nama: 'tNama', nip: 'tNip' };
+  function isiAtasan(a) {
+    Object.entries(ATASAN).forEach(([k, id]) => $(id).value = a[k] || '');
+  }
+  async function simpanAtasan() {
+    await panggil('setAtasan', token, ...Object.values(ATASAN).map(id => $(id).value));
+    info('Data atasan tersimpan.');
+  }
   function simpanFile(f) {
     const a = document.createElement('a');
     a.href = `data:${f.tipe};base64,${f.data}`;
