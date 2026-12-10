@@ -36,7 +36,7 @@
     <header style="text-align:center">
       <img id="logo" class="hide" alt="Logo sekolah" style="max-width:110px; max-height:110px">
       <h2 id="sekolah"></h2>
-      <h1>Presensi Guru</h1>
+      <h1>e-Presensi</h1>
     </header>
     <div id="langkahNip">
       <input id="nip" inputmode="numeric" placeholder="Masukkan NIP" oninput="cariNama()">
@@ -75,6 +75,9 @@
     <input id="fNip" inputmode="numeric" placeholder="NIP">
     <input id="fNama" placeholder="Nama guru">
     <input id="fJabatan" placeholder="Jabatan">
+    <select id="fStatus"><option value="">Status Kepegawaian</option><option>PNS</option><option>PPPK</option><option>PPPKPW</option><option>TKS</option></select>
+    <input id="fJenis" placeholder="Jenis PTK">
+    <select id="fGol"><option value="">Golongan (kosong jika tidak ada)</option><option>IV.d</option><option>IV.c</option><option>IV.b</option><option>IV.a</option><option>III.d</option><option>III.c</option><option>III.b</option><option>III.a</option><option>II.d</option><option>II.c</option><option>II.b</option><option>II.a</option><option>XII</option><option>XI</option><option>X</option><option>IX</option><option>VIII</option><option>VII</option><option>VI</option><option>V</option><option>IV</option><option>III</option><option>II</option><option>I</option></select>
     <button onclick="simpan()">Simpan guru</button>
     <button class="alt" onclick="isiForm()">Kosongkan</button>
     <p><button class="alt" onclick="template()">Unduh format Excel</button>
@@ -160,7 +163,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbwmc8V7kzv054JJLgD5_X87QDON_JBQIXZ_jDw3vDZns0sIzLywjFqn23PYqezmX5U49g/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzZkphSchnNvHaN9kf7J-rJzOuJlhfFS5zAN10A8jYQJPB9JwbAlCuUdXAmhExW6Egtvg/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -274,7 +277,10 @@
     b.onclick = aksi;
     return b;
   }
-  function isiForm(nip = '', nama = '', jabatan = '') {
+  function isiForm(nip = '', nama = '', jabatan = '', status = '', jenis = '', gol = '') {
+    $('fStatus').value = status;
+    $('fJenis').value = jenis;
+    $('fGol').value = gol;
     $('fJabatan').value = jabatan;
     nipLama = nip;
     $('fNip').value = nip;
@@ -284,12 +290,12 @@
     $('tGuru').textContent = '';
     $('kNip').replaceChildren(...data.map(([nip, nama]) => new Option(nama + ' - ' + nip, nip)));
     $('eNip').replaceChildren(...data.map(([nip, nama]) => new Option(nama + ' - ' + nip, nip)));
-    data.forEach(([nip, nama, jabatan]) => {
+    data.forEach(([nip, nama, jabatan, status, jenis, gol]) => {
       const tr = $('tGuru').insertRow();
       sel(tr, nip);
       sel(tr, nama);
-      sel(tr, jabatan || '-');
-      sel(tr, tombol('Edit', () => { isiForm(nip, nama, jabatan); $('fNama').focus(); }));
+      [jabatan, status, jenis, gol].forEach(x => sel(tr, x || '-'));
+      sel(tr, tombol('Edit', () => { isiForm(nip, nama, jabatan, status, jenis, gol); $('fNama').focus(); }));
       sel(tr, tombol('Hapus', async e => {
         const b = e.target;
         if (b.textContent === 'Hapus') return b.textContent = 'Yakin hapus?';
@@ -299,7 +305,7 @@
     });
   }
   async function simpan() {
-    gambarGuru(await panggil('simpanGuru', token, nipLama, $('fNip').value, $('fNama').value, $('fJabatan').value));
+    gambarGuru(await panggil('simpanGuru', token, nipLama, $('fNip').value, $('fNama').value, ...['fJabatan', 'fStatus', 'fJenis', 'fGol'].map(id => $(id).value)));
     isiForm();
     info('Data guru tersimpan.');
   }
@@ -370,8 +376,8 @@
   }
   function template() {
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([['NIP', 'Nama', 'Jabatan'], ['198001012005011001', 'Contoh (hapus baris ini)', 'Guru Kelas']]);
-    ws['!cols'] = [{ wch: 22 }, { wch: 30 }, { wch: 20 }];
+    const ws = XLSX.utils.aoa_to_sheet([['NIP', 'Nama', 'Jabatan', 'Status Kepegawaian', 'Jenis PTK', 'Golongan'], ['198001012005011001', 'Contoh (hapus baris ini)', 'Guru Kelas', 'PNS', 'Guru', 'III.a']]);
+    ws['!cols'] = [{ wch: 22 }, { wch: 30 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 10 }];
     XLSX.utils.book_append_sheet(wb, ws, 'Guru');
     XLSX.writeFile(wb, 'Format_Data_Guru.xlsx');
   }
