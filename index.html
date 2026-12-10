@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Presensi Guru</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, sans-serif; background: #eef3f2; color: #12312f; }
@@ -53,11 +54,26 @@
     <h1>Data guru</h1>
     <input id="fNip" inputmode="numeric" placeholder="NIP">
     <input id="fNama" placeholder="Nama guru">
+    <input id="fJabatan" placeholder="Jabatan">
     <button onclick="simpan()">Simpan guru</button>
     <button class="alt" onclick="isiForm()">Kosongkan</button>
+    <p><button class="alt" onclick="template()">Unduh format Excel</button>
+    <label>Unggah data guru (.xlsx) <input type="file" accept=".xlsx,.xls" onchange="impor(this)"></label></p>
     <div class="tabel"><table id="tGuru"></table></div>
 
-    <h1>Rekap presensi</h1>
+    <h1>Jadwal harian</h1>
+    <p>Kosongkan ketiga jam untuk hari libur.</p>
+    <div class="tabel"><table id="tJadwal"></table></div>
+    <button onclick="simpanJadwal()">Simpan jadwal</button>
+
+    <h1>Rekap bulanan</h1>
+    <input id="bulan" type="month">
+    <button onclick="lihatBulanan()">Tampilkan</button>
+    <button class="alt" onclick="unduhBulanan('xlsx')">Unduh Excel</button>
+    <button class="alt" onclick="unduhBulanan('pdf')">Unduh PDF</button>
+    <div class="tabel"><table id="tBulan"></table></div>
+
+    <h1>Rekap harian</h1>
     <label>Dari <input id="dari" type="date"></label>
     <label>Sampai <input id="sampai" type="date"></label>
     <button onclick="lihat()">Tampilkan</button>
@@ -74,7 +90,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbzFNBVlQJfAXKNgopIL-3KAufyTsxPFIw2cchJyZkTyjZWvKfpQsG4oIOSIEmoOcuwjtg/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycby_iMmXy1BPC2cPw6ediRV0_mEN2snqOnEZhT5GMm2FPFRisoeqehhlbXULxnJL1ZE2kQ/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -135,8 +151,11 @@
     const d = new Date(), hari = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     $('dari').value = hari.slice(0, 8) + '01';
     $('sampai').value = hari;
+    $('bulan').value = hari.slice(0, 7);
+    $('tBulan').textContent = '';
     tampil('admin');
     isiForm();
+    gambarJadwal(await panggil('getJadwal', token));
     gambarGuru(await panggil('daftarGuru', token));
   }
 
@@ -151,18 +170,20 @@
     b.onclick = aksi;
     return b;
   }
-  function isiForm(nip = '', nama = '') {
+  function isiForm(nip = '', nama = '', jabatan = '') {
+    $('fJabatan').value = jabatan;
     nipLama = nip;
     $('fNip').value = nip;
     $('fNama').value = nama;
   }
   function gambarGuru(data) {
     $('tGuru').textContent = '';
-    data.forEach(([nip, nama]) => {
+    data.forEach(([nip, nama, jabatan]) => {
       const tr = $('tGuru').insertRow();
       sel(tr, nip);
       sel(tr, nama);
-      sel(tr, tombol('Edit', () => { isiForm(nip, nama); $('fNama').focus(); }));
+      sel(tr, jabatan || '-');
+      sel(tr, tombol('Edit', () => { isiForm(nip, nama, jabatan); $('fNama').focus(); }));
       sel(tr, tombol('Hapus', async e => {
         const b = e.target;
         if (b.textContent === 'Hapus') return b.textContent = 'Yakin hapus?';
@@ -172,7 +193,7 @@
     });
   }
   async function simpan() {
-    gambarGuru(await panggil('simpanGuru', token, nipLama, $('fNip').value, $('fNama').value));
+    gambarGuru(await panggil('simpanGuru', token, nipLama, $('fNip').value, $('fNama').value, $('fJabatan').value));
     isiForm();
     info('Data guru tersimpan.');
   }
@@ -180,9 +201,9 @@
     const data = await panggil('rekap', token, $('dari').value, $('sampai').value);
     $('tRekap').textContent = '';
     if (!data.length) return info('Belum ada presensi pada rentang tanggal ini.');
-    data.forEach(([tgl, jam, nip, nama, jenis, url]) => {
+    data.forEach(([tgl, jam, nip, nama, jenis, url, status]) => {
       const tr = $('tRekap').insertRow();
-      [tgl, jam, nama, jenis].forEach(x => sel(tr, x));
+      [tgl, jam, nama, jenis, status || '-'].forEach(x => sel(tr, x));
       const a = document.createElement('a');
       a.href = url;
       a.target = '_blank';
@@ -191,7 +212,62 @@
     });
   }
   async function unduh(format) {
-    const f = await panggil('unduh', token, $('dari').value, $('sampai').value, format);
+    simpanFile(await panggil('unduh', token, $('dari').value, $('sampai').value, format));
+  }
+  async function unduhBulanan(format) {
+    simpanFile(await panggil('unduhBulanan', token, $('bulan').value, format));
+  }
+  async function lihatBulanan() {
+    const data = await panggil('rekapBulanan', token, $('bulan').value);
+    $('tBulan').textContent = '';
+    data.forEach(r => { const tr = $('tBulan').insertRow(); r.forEach(x => sel(tr, String(x))); });
+  }
+  const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  function gambarJadwal(j) {
+    $('tJadwal').textContent = '';
+    const judul = $('tJadwal').insertRow();
+    ['Hari', 'Jam masuk', 'Batas terlambat', 'Jam pulang'].forEach(x => sel(judul, x));
+    j.forEach((h, i) => {
+      const tr = $('tJadwal').insertRow();
+      sel(tr, HARI[i]);
+      ['masuk', 'batas', 'pulang'].forEach(k => {
+        const x = document.createElement('input');
+        x.type = 'time';
+        x.value = h[k];
+        sel(tr, x);
+      });
+    });
+  }
+  async function simpanJadwal() {
+    const j = [...$('tJadwal').rows].slice(1).map(tr => {
+      const [masuk, batas, pulang] = [...tr.querySelectorAll('input')].map(x => x.value);
+      return { masuk, batas, pulang };
+    });
+    await panggil('setJadwal', token, j);
+    info('Jadwal tersimpan.');
+  }
+  function template() {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([['NIP', 'Nama', 'Jabatan'], ['198001012005011001', 'Contoh (hapus baris ini)', 'Guru Kelas']]);
+    ws['!cols'] = [{ wch: 22 }, { wch: 30 }, { wch: 20 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'Guru');
+    XLSX.writeFile(wb, 'Format_Data_Guru.xlsx');
+  }
+  async function impor(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const wb = XLSX.read(await file.arrayBuffer());
+    const baris = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true })
+      .slice(1).filter(r => r.length && !String(r[1]).startsWith('Contoh'));
+    input.value = '';
+    if (baris.some(r => typeof r[0] === 'number' && !Number.isSafeInteger(r[0]))) {
+      return info('Ada NIP berformat angka sehingga digitnya rusak. Ubah kolom NIP menjadi Teks, ketik ulang NIP, lalu unggah lagi.');
+    }
+    const hasil = await panggil('imporGuru', token, baris);
+    gambarGuru(await panggil('daftarGuru', token));
+    info(hasil);
+  }
+  function simpanFile(f) {
     const a = document.createElement('a');
     a.href = `data:${f.tipe};base64,${f.data}`;
     a.download = f.nama;
