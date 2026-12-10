@@ -31,12 +31,13 @@
   <section id="guru">
     <h1>Presensi Guru</h1>
     <div id="langkahNip">
-      <input id="nip" inputmode="numeric" placeholder="Masukkan NIP">
+      <input id="nip" inputmode="numeric" placeholder="Masukkan NIP" oninput="cariNama()">
+      <p id="identitas" role="status" style="white-space: pre-line; font-weight: 600"></p>
       <button onclick="mulai()">Buka kamera</button>
       <button class="alt" onclick="tampil('masuk')">Login admin</button>
     </div>
     <div id="langkahFoto" class="hide">
-      <p id="nama"></p>
+      <p id="nama" style="white-space: pre-line; font-weight: 600"></p>
       <video id="video" autoplay playsinline muted></video>
       <button id="rekam" onclick="rekam()">Scan wajah dan presensi</button>
       <button class="alt" onclick="selesai()">Batal</button>
@@ -90,7 +91,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbza7MIRTlI1zU5rFQ9ZyhT5klsI3iCWyaf6ZBPdz9CuzV6cVcywp03NmZFMB0SQxnM3jw/exec';
+  const API_URL = 'TEMPEL_URL_EXEC_DI_SINI';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -110,6 +111,25 @@
   }
 
   let stream = null;
+  let tunda;
+  function cariNama() {
+    clearTimeout(tunda);
+    const nip = $('nip').value.trim(), el = $('identitas');
+    el.textContent = '';
+    if (nip.length < 5) return;
+    tunda = setTimeout(async () => {
+      el.textContent = 'Mencari…';
+      let h;
+      try {
+        const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: 'cekGuru', args: [nip] }) });
+        h = await r.json();
+      } catch (e) {
+        h = { error: 'Tidak bisa terhubung ke server.' };
+      }
+      if ($('nip').value.trim() !== nip) return; // NIP sudah diubah
+      el.textContent = h.error || `Nama: ${h.data}\nNIP: ${nip}`;
+    }, 700);
+  }
   async function mulai() {
     const nama = await panggil('cekGuru', $('nip').value);
     try {
@@ -118,7 +138,7 @@
       return info('Kamera tidak bisa dibuka (' + e.name + '). Izinkan akses kamera dan buka di Chrome/Safari.');
     }
     $('video').srcObject = stream;
-    $('nama').textContent = nama + ', hadapkan wajah ke kamera.';
+    $('nama').textContent = `Nama: ${nama}\nNIP: ${$('nip').value.trim()}`;
     $('langkahNip').classList.add('hide');
     $('langkahFoto').classList.remove('hide');
   }
@@ -126,6 +146,7 @@
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     $('nip').value = '';
+    $('identitas').textContent = '';
     $('langkahNip').classList.remove('hide');
     $('langkahFoto').classList.add('hide');
   }
