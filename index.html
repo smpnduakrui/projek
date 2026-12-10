@@ -17,6 +17,9 @@
   button:disabled { opacity: .5; }
   .hide { display: none; }
   video { display: block; width: 100%; max-width: 360px; margin: 0 auto 12px; border-radius: 16px; background: #000; transform: scaleX(-1); }
+  main.lebar { max-width: 1200px; }
+  #tHarian td, #tBulan td { white-space: pre-line; border: 1px solid #d5e4e1; font-size: .85rem; }
+  #tHarian tr:first-child, #tBulan tr:first-child { font-weight: 700; background: #d5e4e1; }
   #pesan { padding: 12px; border-radius: 8px; background: #ffe9a8; }
   #pesan:empty { display: none; }
   .tabel { overflow-x: auto; }
@@ -52,7 +55,13 @@
   </section>
 
   <section id="admin" class="hide">
-    <h1>Data guru</h1>
+    <nav>
+      <button onclick="menu('mGuru')">Data guru</button>
+      <button onclick="menu('mJadwal')">Jadwal</button>
+      <button onclick="menu('mHarian')">Rekap harian</button>
+      <button onclick="menu('mBulan')">Rekap bulanan</button>
+    </nav>
+    <div id="mGuru"><h1>Data guru</h1>
     <input id="fNip" inputmode="numeric" placeholder="NIP">
     <input id="fNama" placeholder="Nama guru">
     <input id="fJabatan" placeholder="Jabatan">
@@ -62,25 +71,30 @@
     <label>Unggah data guru (.xlsx) <input type="file" accept=".xlsx,.xls" onchange="impor(this)"></label></p>
     <div class="tabel"><table id="tGuru"></table></div>
 
-    <h1>Jadwal harian</h1>
+    </div>
+    <div id="mJadwal"><h1>Jadwal harian</h1>
     <p>Kosongkan ketiga jam untuk hari libur.</p>
     <div class="tabel"><table id="tJadwal"></table></div>
     <button onclick="simpanJadwal()">Simpan jadwal</button>
 
-    <h1>Rekap bulanan</h1>
+    </div>
+    <div id="mBulan"><h1>Rekap bulanan</h1>
+    <p>Tiap kotak tanggal: jam masuk (atas) dan jam pulang (bawah). (T) = terlambat.</p>
     <input id="bulan" type="month">
     <button onclick="lihatBulanan()">Tampilkan</button>
     <button class="alt" onclick="unduhBulanan('xlsx')">Unduh Excel</button>
     <button class="alt" onclick="unduhBulanan('pdf')">Unduh PDF</button>
     <div class="tabel"><table id="tBulan"></table></div>
 
-    <h1>Rekap harian</h1>
+    </div>
+    <div id="mHarian"><h1>Rekap harian</h1>
     <label>Dari <input id="dari" type="date"></label>
     <label>Sampai <input id="sampai" type="date"></label>
     <button onclick="lihat()">Tampilkan</button>
     <button class="alt" onclick="unduh('xlsx')">Unduh Excel</button>
     <button class="alt" onclick="unduh('pdf')">Unduh PDF</button>
-    <div class="tabel"><table id="tRekap"></table></div>
+    <div class="tabel"><table id="tHarian"></table></div>
+    </div>
     <button class="alt" onclick="token = ''; tampil('guru')">Keluar</button>
   </section>
 </main>
@@ -91,7 +105,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbxe7rzfsnYOglHArXRygPWezpiU_PJbc6FWxfwZApRlHBHkbhPh7s4fVXvzL6TV8EpNoA/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzxuvlouo0fOIfNIJ0ca3ESJhaEgCHUrt_Nkzd3tDla8ND_7_r81i0ii65dRjZD-qzL8Q/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -105,7 +119,15 @@
     info('');
     return h.data;
   }
+  function menu(id) {
+    ['mGuru', 'mJadwal', 'mHarian', 'mBulan'].forEach(m => {
+      $(m).classList.toggle('hide', m !== id);
+      document.querySelector(`nav button[onclick*="${m}"]`).classList.toggle('alt', m !== id);
+    });
+    info('');
+  }
   function tampil(id) {
+    document.querySelector('main').classList.toggle('lebar', id === 'admin');
     ['guru', 'masuk', 'admin'].forEach(s => $(s).classList.toggle('hide', s !== id));
     info('');
   }
@@ -168,13 +190,14 @@
   async function masukAdmin() {
     token = await panggil('login', $('pass').value);
     $('pass').value = '';
-    $('tRekap').textContent = '';
+    $('tHarian').textContent = '';
     const d = new Date(), hari = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     $('dari').value = hari.slice(0, 8) + '01';
     $('sampai').value = hari;
     $('bulan').value = hari.slice(0, 7);
     $('tBulan').textContent = '';
     tampil('admin');
+    menu('mGuru');
     isiForm();
     gambarJadwal(await panggil('getJadwal', token));
     gambarGuru(await panggil('daftarGuru', token));
@@ -219,17 +242,22 @@
     info('Data guru tersimpan.');
   }
   async function lihat() {
-    const data = await panggil('rekap', token, $('dari').value, $('sampai').value);
-    $('tRekap').textContent = '';
+    const data = await panggil('rekapHarian', token, $('dari').value, $('sampai').value);
+    $('tHarian').textContent = '';
     if (!data.length) return info('Belum ada presensi pada rentang tanggal ini.');
-    data.forEach(([tgl, jam, nip, nama, jenis, url, status]) => {
-      const tr = $('tRekap').insertRow();
-      [tgl, jam, nama, jenis, status || '-'].forEach(x => sel(tr, x));
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.textContent = 'Foto';
-      sel(tr, a);
+    const judul = $('tHarian').insertRow();
+    ['Tanggal', 'NIP', 'Nama', 'Absen masuk', 'Absen pulang', 'Keterangan', 'Foto masuk', 'Foto pulang'].forEach(x => sel(judul, x));
+    data.forEach(r => {
+      const tr = $('tHarian').insertRow();
+      r.slice(0, 6).forEach(x => sel(tr, x));
+      r.slice(6).forEach(url => {
+        if (!url) return sel(tr, '-');
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.textContent = 'Lihat';
+        sel(tr, a);
+      });
     });
   }
   async function unduh(format) {
