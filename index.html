@@ -19,7 +19,7 @@
   .hide { display: none; }
   video { display: block; width: 100%; max-width: 360px; margin: 0 auto 12px; border-radius: 16px; background: #000; transform: scaleX(-1); }
   main.lebar { max-width: 1200px; }
-  #tHarian td, #tBulan td { white-space: pre-line; border: 1px solid #d5e4e1; font-size: .85rem; }
+  #tHarian td, #tBulan td, #tTukin td { white-space: pre-line; border: 1px solid #d5e4e1; font-size: .85rem; }
   #tHarian tr:first-child, #tBulan tr:first-child { font-weight: 700; background: #d5e4e1; }
   #pesan { padding: 12px; border-radius: 8px; background: #ffe9a8; }
   #pesan:empty { display: none; }
@@ -42,7 +42,7 @@
       <input id="nip" inputmode="numeric" placeholder="Masukkan NIP" oninput="cariNama()">
       <p id="identitas" role="status" style="white-space: pre-line; font-weight: 600"></p>
       <button onclick="mulai()">Buka kamera</button>
-      <button class="alt" onclick="tampil('masuk')">Login </button>
+      <button class="alt" onclick="tampil('masuk')">Login admin</button>
     </div>
     <div id="langkahFoto" class="hide">
       <p id="nama" style="white-space: pre-line; font-weight: 600"></p>
@@ -69,6 +69,7 @@
       <button onclick="menu('mLokasi')">Lokasi</button>
       <button onclick="menu('mAdmin')">Administrator</button>
       <button onclick="menu('mSekolah')">Sekolah</button>
+      <button onclick="menu('mTukin')">TUKIN</button>
     </nav>
     <div id="mGuru"><h1>Data guru</h1>
     <input id="fNip" inputmode="numeric" placeholder="NIP">
@@ -118,11 +119,8 @@
     <button onclick="atur()">Simpan kehadiran</button>
     </div>
     <div id="mLokasi"><h1>Lokasi presensi</h1>
-      <p>Kosongkan ketiganya untuk tanpa batas lokasi.</p>
-      <input id="lat" placeholder="Lintang, contoh -6.175392">
-      <input id="lng" placeholder="Bujur, contoh 106.827153">
-      <input id="radius" type="number" placeholder="Radius (meter)">
-      <button class="alt" onclick="lokasiSaya()">Pakai lokasi saya</button>
+      <p>Maksimal 3 titik. Guru bisa presensi di salah satunya. Kosongkan semua untuk tanpa batas lokasi.</p>
+      <div id="daftarLokasi"></div>
       <button onclick="simpanLokasi()">Simpan lokasi</button>
     </div>
     <div id="mAdmin"><h1>Administrator</h1>
@@ -138,6 +136,20 @@
       <label>Logo sekolah (gambar) <input id="sLogo" type="file" accept="image/*"></label>
       <button onclick="simpanSekolah()">Simpan identitas</button>
     </div>
+    <div id="mTukin"><h1>Tunjangan kinerja</h1>
+      <p>Potongan = persentase × total Tukin × jumlah kejadian. Izin tidak dipotong.</p>
+      <label>Bulan <input id="kBulan" type="month" onchange="lihatTukin()"></label>
+      <select id="kNip"></select>
+      <input id="kTotal" type="number" min="0" placeholder="Total Tukin (Rp, tanpa titik)">
+      <input id="kTelat" type="number" min="0" max="100" step="any" placeholder="% potongan per terlambat">
+      <input id="kAlpa" type="number" min="0" max="100" step="any" placeholder="% potongan per hari alpa">
+      <input id="kSakit" type="number" min="0" max="100" step="any" placeholder="% potongan per hari sakit">
+      <button onclick="simpanTukin()">Simpan perhitungan</button>
+      <button class="alt" onclick="lihatTukin()">Tampilkan</button>
+      <button class="alt" onclick="unduhTukin('xlsx')">Unduh Excel</button>
+      <button class="alt" onclick="unduhTukin('pdf')">Unduh PDF</button>
+      <div class="tabel"><table id="tTukin"></table></div>
+    </div>
     <button class="alt" onclick="token = ''; tampil('guru')">Keluar</button>
   </section>
 </main>
@@ -148,7 +160,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbzFZ1MikEHwE4rl3bENiXccozuF96pSNEa_Lktz-jYpSdiJNoOVkj3kcfx1g3hpuK-r4g/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbw1hPNBluYMfJtmPxQ1c3yVvPqnhsJFUwTjXbBZ4NZ0wRAmg7ZXwrXSdg9FHaoiX612UQ/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -163,7 +175,7 @@
     return h.data;
   }
   function menu(id) {
-    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin', 'mSekolah'].forEach(m => {
+    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin', 'mSekolah', 'mTukin'].forEach(m => {
       $(m).classList.toggle('hide', m !== id);
       document.querySelector(`nav button[onclick*="${m}"]`).classList.toggle('alt', m !== id);
     });
@@ -237,14 +249,14 @@
     const d = new Date(), hari = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     $('dari').value = hari.slice(0, 8) + '01';
     $('sampai').value = hari;
-    $('bulan').value = hari.slice(0, 7);
+    $('bulan').value = $('kBulan').value = hari.slice(0, 7);
+    $('tTukin').textContent = '';
     $('tBulan').textContent = '';
     tampil('admin');
     menu('mGuru');
     isiForm();
     gambarJadwal(await panggil('getJadwal', token));
-    const l = await panggil('getLokasi', token) || {};
-    ['lat', 'lng', 'radius'].forEach(k => $(k).value = l[k] ?? '');
+    gambarLokasi(await panggil('getLokasi', token));
     gambarLibur(await panggil('getLibur', token));
     formAdmin();
     gambarAdmin(await panggil('daftarAdmin', token));
@@ -270,6 +282,7 @@
   }
   function gambarGuru(data) {
     $('tGuru').textContent = '';
+    $('kNip').replaceChildren(...data.map(([nip, nama]) => new Option(nama + ' - ' + nip, nip)));
     $('eNip').replaceChildren(...data.map(([nip, nama]) => new Option(nama + ' - ' + nip, nip)));
     data.forEach(([nip, nama, jabatan]) => {
       const tr = $('tGuru').insertRow();
@@ -387,15 +400,34 @@
     await lihat();
     info('Kehadiran tersimpan.');
   }
-  async function lokasiSaya() {
-    try {
-      const p = await posisi();
-      $('lat').value = p.lat;
-      $('lng').value = p.lng;
-    } catch (e) { info('Lokasi tidak terbaca. Izinkan akses lokasi.'); }
+  const KOLOM = { nama: 'Nama lokasi', lat: 'Lintang', lng: 'Bujur', radius: 'Radius (meter)' };
+  function gambarLokasi(data) {
+    $('daftarLokasi').replaceChildren(...[0, 1, 2].map(i => {
+      const kotak = document.createElement('fieldset'), judul = document.createElement('legend');
+      judul.textContent = 'Lokasi ' + (i + 1);
+      kotak.append(judul);
+      Object.entries(KOLOM).forEach(([k, label]) => {
+        const x = document.createElement('input');
+        x.name = k;
+        x.placeholder = label;
+        x.value = (data[i] || {})[k] ?? '';
+        kotak.append(x);
+      });
+      const isi = (k, v) => kotak.querySelector(`[name=${k}]`).value = v;
+      kotak.append(tombol('Pakai lokasi saya', async () => {
+        try {
+          const p = await posisi();
+          isi('lat', p.lat);
+          isi('lng', p.lng);
+        } catch (e) { info('Lokasi tidak terbaca. Izinkan akses lokasi.'); }
+      }), tombol('Kosongkan', () => Object.keys(KOLOM).forEach(k => isi(k, ''))));
+      return kotak;
+    }));
   }
   async function simpanLokasi() {
-    await panggil('setLokasi', token, $('lat').value.trim(), $('lng').value.trim(), $('radius').value);
+    const daftar = [...$('daftarLokasi').children].map(kotak =>
+      Object.fromEntries([...kotak.querySelectorAll('input')].map(x => [x.name, x.value.trim()])));
+    await panggil('setLokasi', token, daftar);
     info('Lokasi tersimpan.');
   }
   function gambarAdmin(data) {
@@ -485,6 +517,34 @@
     gambarLibur(await panggil('setLibur', token, $('lTgl').value, $('lKet').value.trim()));
     $('lTgl').value = $('lKet').value = '';
     info('Hari libur tersimpan.');
+  }
+  const rp = x => 'Rp ' + x.toLocaleString('id-ID');
+  async function lihatTukin() {
+    const data = await panggil('rekapTukin', token, $('kBulan').value);
+    $('tTukin').textContent = '';
+    const judul = $('tTukin').insertRow();
+    ['Nama', 'Total Tukin', 'Terlambat', 'Alpa', 'Sakit', 'Izin', 'Total potongan', 'Bersih diterima', 'Aksi'].forEach(x => sel(judul, x));
+    data.forEach(([nip, nama, total, pT, pA, pS, nT, potT, nA, potA, nS, potS, nI, jumlah, bersih]) => {
+      const tr = $('tTukin').insertRow();
+      const rinci = (n, p, pot) => `${n} x ${p}% = ${rp(pot)}`;
+      [nama, rp(total), rinci(nT, pT, potT), rinci(nA, pA, potA), rinci(nS, pS, potS), String(nI), rp(jumlah), rp(bersih)].forEach(x => sel(tr, x));
+      sel(tr, tombol('Edit', () => {
+        [['kNip', nip], ['kTotal', total], ['kTelat', pT], ['kAlpa', pA], ['kSakit', pS]].forEach(([id, v]) => $(id).value = v);
+        $('kNip').scrollIntoView();
+      }));
+      tr.cells[tr.cells.length - 1].append(tombolYakin('Hapus', async () => {
+        await panggil('hapusTukin', token, $('kBulan').value, nip);
+        await lihatTukin();
+      }));
+    });
+  }
+  async function simpanTukin() {
+    await panggil('simpanTukin', token, ...['kBulan', 'kNip', 'kTotal', 'kTelat', 'kAlpa', 'kSakit'].map(id => $(id).value));
+    await lihatTukin();
+    info('Perhitungan tersimpan.');
+  }
+  async function unduhTukin(format) {
+    simpanFile(await panggil('unduhTukin', token, $('kBulan').value, format));
   }
   function simpanFile(f) {
     const a = document.createElement('a');
