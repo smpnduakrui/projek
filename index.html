@@ -51,7 +51,8 @@
       <div id="tgl"></div>
     </header>
     <div id="langkahNip">
-      <input id="nip" inputmode="numeric" placeholder="Masukkan NIP" oninput="cariNama()">
+      <input id="nip" autocomplete="off" placeholder="Nama, nomor urut, atau NIP" oninput="cariNama()">
+      <div id="hasilCari"></div>
       <p id="identitas" role="status" style="white-space: pre-line; font-weight: 600"></p>
       <button class="utama" onclick="mulai()">Buka kamera</button>
       
@@ -65,7 +66,7 @@
     <hr style="border:0; border-top:1px solid #e3eeec">
     <button class="alt" onclick="segarkan()">↻ Refresh</button>
     <button class="alt" id="bPenuh" onclick="kunciLayar()">⛶ Layar penuh</button>
-    <button class="alt" id="keAdmin" onclick="tampil('masuk')">Login </button>
+    <button class="alt" id="keAdmin" onclick="tampil('masuk')">Login admin</button>
   </section>
 
   <section id="masuk" class="hide">
@@ -87,6 +88,7 @@
       <button onclick="menu('mAdmin')">Administrator</button>
       <button onclick="menu('mSekolah')">Identitas</button>
       <button onclick="menu('mTukin')">    </button>
+      <button onclick="menu('mBackup')">Backup data</button>
       <button id="bLisensi" class="hide" onclick="menu('mLisensi')">Lisensi</button>
     </nav>
     <div id="mGuru"><h1>Data pegawai</h1>
@@ -134,6 +136,10 @@
     <button class="alt" onclick="unduh('xlsx')">Unduh Excel</button>
     <button class="alt" onclick="unduh('pdf')">Unduh PDF</button>
     <div class="tabel"><table id="tHarian"></table></div>
+    <h1>Unduh semua rekap dengan foto (F4)</h1>
+    <p>Memakai tanggal Dari dan Sampai di atas. Maksimal 100 baris sekali unduh.</p>
+    <button onclick="unduhFoto('xlsx')">Excel + foto</button>
+    <button onclick="unduhFoto('pdf')">PDF + foto</button>
     <h1>Atur kehadiran</h1>
     <select id="eNip"></select>
     <input id="eTgl" type="date">
@@ -191,6 +197,12 @@
       <button onclick="buatLisensi()">Buat kode lisensi</button>
       <div class="tabel"><table id="tLisensi"></table></div>
     </div>
+    <div id="mBackup"><h1>Backup dan restore</h1>
+      <button onclick="backup()">Unduh backup</button>
+      <p>Restore akan <b>mengganti</b> data pegawai, presensi, TUKIN, dan pengaturan dengan isi berkas.</p>
+      <input id="fRestore" type="file" accept=".json">
+      <div id="bRestore"></div>
+    </div>
     <button class="alt" onclick="logout()">Keluar</button>
   </section>
 </main>
@@ -215,7 +227,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbxShdMZoInwJYQN-qckH3rHZS-fUPtRjjPlIG2JfBJInOPSHuGhg28CuTcWypuMO8rH/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycby0Z3xQv2rO3CncmatEDWjR23lWXGVnZmUBuwnkQqqybr3oZKOaOxpdmPxfuHeTmjobvg/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -234,7 +246,7 @@
     return h.data;
   }
   function menu(id) {
-    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin', 'mSekolah', 'mTukin', 'mLisensi'].forEach(m => {
+    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin', 'mSekolah', 'mTukin', 'mLisensi', 'mBackup'].forEach(m => {
       $(m).classList.toggle('hide', m !== id);
       document.querySelector(`nav button[onclick*="${m}"]`).classList.toggle('alt', m !== id);
     });
@@ -248,11 +260,37 @@
 
   let stream = null;
   let tunda;
+  let dipilih = '';
+  const idPegawai = () => dipilih || $('nip').value.trim();
+  function pilih(p) {
+    dipilih = p.kunci;
+    $('nip').value = p.nama;
+    $('hasilCari').textContent = '';
+    $('identitas').textContent = `Nama: ${p.nama}\nNIP: ••••${p.ujung}`;
+  }
+  async function cariDaftar(q) {
+    let h = {};
+    try {
+      h = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: 'cariPegawai', args: [q] }) })).json();
+    } catch (e) { h.error = 'Tidak bisa terhubung ke server.'; }
+    if ($('nip').value.trim() !== q) return;
+    $('identitas').textContent = h.error || (h.data.length ? '' : 'Tidak ditemukan.');
+    $('hasilCari').replaceChildren(...(h.data || []).map(p => {
+      const b = tombol(`${p.no}. ${p.nama}`, () => pilih(p));
+      b.classList.add('utama');
+      return b;
+    }));
+  }
   function cariNama() {
     clearTimeout(tunda);
     const nip = $('nip').value.trim(), el = $('identitas');
     el.textContent = '';
-    if (nip.length < 5) return;
+    dipilih = '';
+    $('hasilCari').textContent = '';
+    if (!/^\d{5,}$/.test(nip)) {
+      if (/^\d{1,4}$/.test(nip) || nip.length >= 3) tunda = setTimeout(() => cariDaftar(nip), 600);
+      return;
+    }
     tunda = setTimeout(async () => {
       el.textContent = 'Mencari…';
       let h;
@@ -267,14 +305,14 @@
     }, 700);
   }
   async function mulai() {
-    const nama = await panggil('cekGuru', $('nip').value);
+    const nama = await panggil('cekGuru', idPegawai());
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
     } catch (e) {
       return info('Kamera tidak bisa dibuka (' + e.name + '). Izinkan akses kamera dan buka di Chrome/Safari.');
     }
     $('video').srcObject = stream;
-    $('nama').textContent = `Nama: ${nama}\nNIP: ${$('nip').value.trim()}`;
+    $('nama').textContent = `Nama: ${nama}` + (dipilih ? '' : `\nNIP: ${$('nip').value.trim()}`);
     $('langkahNip').classList.add('hide');
     $('langkahFoto').classList.remove('hide');
   }
@@ -283,6 +321,8 @@
     stream = null;
     $('nip').value = '';
     $('identitas').textContent = '';
+    $('hasilCari').textContent = '';
+    dipilih = '';
     $('langkahNip').classList.remove('hide');
     $('langkahFoto').classList.add('hide');
   }
@@ -295,7 +335,7 @@
     c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
     $('rekam').disabled = true;
     try {
-      const hasil = await panggil('simpanPresensi', $('nip').value, c.toDataURL('image/jpeg', 0.8), await posisi().catch(() => null));
+      const hasil = await panggil('simpanPresensi', idPegawai(), c.toDataURL('image/jpeg', 0.8), await posisi().catch(() => null));
       selesai();
       info(hasil);
     } finally { $('rekam').disabled = false; }
@@ -331,7 +371,7 @@
     formAdmin();
     const gagal = [];
     for (const [nama, fn, gambar] of [
-      ['versi', 'versi', v => { if (v !== 18) throw new Error('versi lama'); }],
+      ['versi', 'versi', v => { if (v !== 19) throw new Error('versi lama'); }],
       ['data guru', 'daftarGuru', gambarGuru], ['jadwal', 'getJadwal', gambarJadwal],
       ['lokasi', 'getLokasi', gambarLokasi], ['hari libur', 'getLibur', gambarLibur],
       ['administrator', 'daftarAdmin', gambarAdmin], ['data atasan', 'getAtasan', isiAtasan]]) {
@@ -673,6 +713,29 @@
     } catch (e) {}
     $(p).onchange = () => localStorage.setItem(p, JSON.stringify(cetak(p)));
   });
+  async function unduhFoto(format) {
+    simpanFile(await panggil('unduhFoto', token, $('dari').value, $('sampai').value, format));
+  }
+  async function backup() {
+    const data = await panggil('backup', token);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = `Backup_Presensi_${data.waktu}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+  async function restore() {
+    const f = $('fRestore').files[0];
+    if (!f) return info('Pilih berkas backup dulu.');
+    let data;
+    try { data = JSON.parse(await f.text()); }
+    catch (e) { return info('Berkas backup tidak valid.'); }
+    const hasil = await panggil('restore', token, data);
+    $('fRestore').value = '';
+    await muatData();
+    info(hasil);
+  }
   function simpanFile(f) {
     const a = document.createElement('a');
     a.href = `data:${f.tipe};base64,${f.data}`;
@@ -765,6 +828,12 @@
   }, 1000);
   if (terkunci()) { tandaiKunci(true); $('layar').classList.remove('hide'); }
   cekLisensi();
+  $('bRestore').append(tombolYakin('Restore data', async () => {
+    await restore();
+    const b = $('bRestore').firstChild;
+    b.textContent = 'Restore data';
+    b.disabled = false;
+  }));
 </script>
 </body>
 </html>
