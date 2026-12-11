@@ -72,7 +72,7 @@
       <button onclick="menu('mLokasi')">Lokasi</button>
       <button onclick="menu('mAdmin')">Administrator</button>
       <button onclick="menu('mSekolah')">Identitas</button>
-      <button onclick="menu('mTukin')">TUKIN</button>
+      <button onclick="menu('mTukin')">    </button>
     </nav>
     <div id="mGuru"><h1>Data pegawai</h1>
     <input id="fNip" inputmode="numeric" placeholder="NIP">
@@ -105,6 +105,7 @@
     <p>Tiap kotak tanggal: jam masuk (atas) dan jam pulang (bawah). (T) = terlambat, I = izin, S = sakit, A = alpa, L = libur.</p>
     <input id="bulan" type="month">
     <button onclick="lihatBulanan()">Tampilkan</button>
+    <fieldset id="cb"><legend>Pengaturan cetak</legend><label>Kertas <select id="cbkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="cbkiri" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin kanan (cm) <input id="cbkanan" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin atas (cm) <input id="cbatas" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin bawah (cm) <input id="cbbawah" type="number" min="0" max="5" step="0.1" value="1.5"></label></fieldset>
     <button class="alt" onclick="unduhBulanan('xlsx')">Unduh Excel</button>
     <button class="alt" onclick="unduhBulanan('pdf')">Unduh PDF</button>
     <div class="tabel"><table id="tBulan"></table></div>
@@ -114,6 +115,7 @@
     <label>Dari <input id="dari" type="date"></label>
     <label>Sampai <input id="sampai" type="date"></label>
     <button onclick="lihat()">Tampilkan</button>
+    <fieldset id="ch"><legend>Pengaturan cetak</legend><label>Kertas <select id="chkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="chkiri" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin kanan (cm) <input id="chkanan" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin atas (cm) <input id="chatas" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin bawah (cm) <input id="chbawah" type="number" min="0" max="5" step="0.1" value="1.5"></label></fieldset>
     <button class="alt" onclick="unduh('xlsx')">Unduh Excel</button>
     <button class="alt" onclick="unduh('pdf')">Unduh PDF</button>
     <div class="tabel"><table id="tHarian"></table></div>
@@ -174,7 +176,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbxmCCwCBqsd4nkkKIphqe8QcCTkqr78-TvAwX4IaztiUYXvTawRbvcPn8mXPgIe0jEdaQ/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbwzFRS64S3IbRKyP-IwJbUnE0BPjqOu3mQW8AgDJkl2HcaFUbHQxIBp6qfE6bvVaQt9NA/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -285,7 +287,7 @@
     formAdmin();
     const gagal = [];
     for (const [nama, fn, gambar] of [
-      ['versi', 'versi', v => { if (v !== 16) throw new Error('versi lama'); }],
+      ['versi', 'versi', v => { if (v !== 17) throw new Error('versi lama'); }],
       ['data guru', 'daftarGuru', gambarGuru], ['jadwal', 'getJadwal', gambarJadwal],
       ['lokasi', 'getLokasi', gambarLokasi], ['hari libur', 'getLibur', gambarLibur],
       ['administrator', 'daftarAdmin', gambarAdmin], ['data atasan', 'getAtasan', isiAtasan]]) {
@@ -370,10 +372,10 @@
     });
   }
   async function unduh(format) {
-    simpanFile(await panggil('unduh', token, $('dari').value, $('sampai').value, format));
+    simpanFile(await panggil('unduh', token, $('dari').value, $('sampai').value, format, cetak('ch')));
   }
   async function unduhBulanan(format) {
-    simpanFile(await panggil('unduhBulanan', token, $('bulan').value, format));
+    simpanFile(await panggil('unduhBulanan', token, $('bulan').value, format, cetak('cb')));
   }
   async function lihatBulanan() {
     const data = await panggil('rekapBulanan', token, $('bulan').value);
@@ -619,6 +621,14 @@
     await panggil('setAtasan', token, ...Object.values(ATASAN).map(id => $(id).value));
     info('Data atasan tersimpan.');
   }
+  const SETELAN = ['kertas', 'kiri', 'kanan', 'atas', 'bawah'];
+  const cetak = p => Object.fromEntries(SETELAN.map(k => [k, $(p + k).value]));
+  ['ch', 'cb'].forEach(p => { // setelan diingat di perangkat ini
+    try {
+      Object.entries(JSON.parse(localStorage.getItem(p)) || {}).forEach(([k, v]) => $(p + k).value = v);
+    } catch (e) {}
+    $(p).onchange = () => localStorage.setItem(p, JSON.stringify(cetak(p)));
+  });
   function simpanFile(f) {
     const a = document.createElement('a');
     a.href = `data:${f.tipe};base64,${f.data}`;
