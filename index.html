@@ -4,54 +4,68 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Presensi Pegawai</title>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, sans-serif; background: #eef3f2; color: #12312f; }
-  main { max-width: 640px; margin: auto; padding: 20px; }
-  h1 { font-size: 1.6rem; }
-  select { font: inherit; width: 100%; padding: 12px; margin-bottom: 10px; }
-  input, button { font: inherit; padding: 12px; border-radius: 8px; border: 1px solid #9bb5b1; }
-  input { width: 100%; margin-bottom: 10px; background: #fff; }
-  button { background: #0f5e56; color: #fff; border: 0; cursor: pointer; margin: 0 4px 8px 0; }
-  button.alt { background: #d5e4e1; color: #12312f; }
-  button:disabled { opacity: .5; }
-  .hide { display: none; }
-  video { display: block; width: 100%; max-width: 360px; margin: 0 auto 12px; border-radius: 16px; background: #000; transform: scaleX(-1); }
+  body { margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, sans-serif; background: linear-gradient(160deg, #e6f1ef, #f8faf9 60%); color: #12312f; }
+  main { width: 100%; max-width: 480px; margin: auto; padding: clamp(10px, 3vw, 24px); }
   main.lebar { max-width: 1200px; }
+  #guru, #masuk, .kunci > div { background: #fff; border-radius: 24px; padding: clamp(18px, 5vw, 32px); box-shadow: 0 10px 30px #0f5e5618; text-align: center; }
+  h1 { font-size: 1.35rem; margin: 12px 0; }
+  h2 { font-size: 1.1rem; margin: 8px 0 0; }
+  #jam { font-size: clamp(2rem, 10vw, 3rem); font-weight: 300; font-variant-numeric: tabular-nums; }
+  #tgl { margin-bottom: 18px; color: #557a76; }
+  input, button, select { font: inherit; padding: 12px 14px; border-radius: 12px; border: 1px solid #c3d6d3; }
+  input, select { width: 100%; margin-bottom: 10px; background: #fff; }
+  #nip { text-align: center; font-size: 1.2rem; }
+  button { background: #0f5e56; color: #fff; border: 0; cursor: pointer; margin: 0 4px 8px 0; }
+  button.alt { background: #e3eeec; color: #12312f; }
+  button:disabled { opacity: .5; }
+  .utama { width: 100%; padding: 15px; margin-right: 0; font-weight: 600; }
+  video { display: block; width: 100%; max-height: 55vh; object-fit: cover; margin-bottom: 12px; border-radius: 20px; background: #000; transform: scaleX(-1); }
+  nav { display: flex; flex-wrap: wrap; }
+  fieldset { border: 1px solid #c3d6d3; border-radius: 12px; margin: 0 0 12px; }
+  .tabel { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 12px; }
+  td { padding: 8px; border-bottom: 1px solid #d5e4e1; }
   #tHarian td, #tBulan td, #tTukin td { white-space: pre-line; border: 1px solid #d5e4e1; font-size: .85rem; }
   #tHarian tr:first-child, #tBulan tr:first-child { font-weight: 700; background: #d5e4e1; }
-  tr.hide { display: none; }
   .halaman select { width: auto; margin: 0 8px; }
-  #pesan { padding: 12px; border-radius: 8px; background: #ffe9a8; }
+  .kunci { position: fixed; inset: 0; z-index: 50; overflow: auto; display: grid; place-items: center; padding: 16px; background: #0b3d38f2; }
+  .kunci > div { width: 100%; max-width: 420px; }
+  #pesan { position: fixed; z-index: 100; left: 12px; right: 12px; bottom: 12px; max-width: 560px; margin: auto; padding: 14px; border-radius: 12px; background: #ffe9a8; box-shadow: 0 6px 20px #0003; cursor: pointer; }
   #pesan:empty { display: none; }
-  .tabel { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 20px; }
-  td { padding: 8px; border-bottom: 1px solid #d5e4e1; }
+  .hide { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <p id="pesan" role="status"></p>
+  <p id="pesan" role="status" onclick="info('')"></p>
 
   <section id="guru">
     <header style="text-align:center">
       <img id="logo" class="hide" alt="Logo instansi" style="max-width:110px; max-height:110px">
       <h2 id="sekolah"></h2>
       <h1>e-Presensi Pegawai</h1>
+      <div id="jam"></div>
+      <div id="tgl"></div>
     </header>
     <div id="langkahNip">
       <input id="nip" inputmode="numeric" placeholder="Masukkan NIP" oninput="cariNama()">
       <p id="identitas" role="status" style="white-space: pre-line; font-weight: 600"></p>
-      <button onclick="mulai()">Buka kamera</button>
-      <button class="alt" onclick="tampil('masuk')">Login </button>
+      <button class="utama" onclick="mulai()">Buka kamera</button>
+      
     </div>
     <div id="langkahFoto" class="hide">
       <p id="nama" style="white-space: pre-line; font-weight: 600"></p>
       <video id="video" autoplay playsinline muted></video>
-      <button id="rekam" onclick="rekam()">Scan wajah dan presensi</button>
+      <button class="utama" id="rekam" onclick="rekam()">Scan wajah dan presensi</button>
       <button class="alt" onclick="selesai()">Batal</button>
     </div>
+    <hr style="border:0; border-top:1px solid #e3eeec">
+    <button class="alt" onclick="segarkan()">↻ Refresh</button>
+    <button class="alt" id="bPenuh" onclick="kunciLayar()">⛶ Layar penuh</button>
+    <button class="alt" id="keAdmin" onclick="tampil('masuk')">Login </button>
   </section>
 
   <section id="masuk" class="hide">
@@ -73,6 +87,7 @@
       <button onclick="menu('mAdmin')">Administrator</button>
       <button onclick="menu('mSekolah')">Identitas</button>
       <button onclick="menu('mTukin')">    </button>
+      <button id="bLisensi" class="hide" onclick="menu('mLisensi')">Lisensi</button>
     </nav>
     <div id="mGuru"><h1>Data pegawai</h1>
     <input id="fNip" inputmode="numeric" placeholder="NIP">
@@ -105,7 +120,7 @@
     <p>Tiap kotak tanggal: jam masuk (atas) dan jam pulang (bawah). (T) = terlambat, I = izin, S = sakit, A = alpa, L = libur.</p>
     <input id="bulan" type="month">
     <button onclick="lihatBulanan()">Tampilkan</button>
-    <fieldset id="cb"><legend>Pengaturan cetak</legend><label>Kertas <select id="cbkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="cbkiri" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin kanan (cm) <input id="cbkanan" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin atas (cm) <input id="cbatas" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin bawah (cm) <input id="cbbawah" type="number" min="0" max="5" step="0.1" value="1.5"></label></fieldset>
+    <fieldset id="cb"><legend>Pengaturan cetak</legend><label>Orientasi <select id="cborientasi"><option>Lanskap</option><option>Potret</option></select></label><label>Kertas <select id="cbkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="cbkiri" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin kanan (cm) <input id="cbkanan" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin atas (cm) <input id="cbatas" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin bawah (cm) <input id="cbbawah" type="number" min="0" max="5" step="0.1" value="1.5"></label></fieldset>
     <button class="alt" onclick="unduhBulanan('xlsx')">Unduh Excel</button>
     <button class="alt" onclick="unduhBulanan('pdf')">Unduh PDF</button>
     <div class="tabel"><table id="tBulan"></table></div>
@@ -115,7 +130,7 @@
     <label>Dari <input id="dari" type="date"></label>
     <label>Sampai <input id="sampai" type="date"></label>
     <button onclick="lihat()">Tampilkan</button>
-    <fieldset id="ch"><legend>Pengaturan cetak</legend><label>Kertas <select id="chkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="chkiri" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin kanan (cm) <input id="chkanan" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin atas (cm) <input id="chatas" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin bawah (cm) <input id="chbawah" type="number" min="0" max="5" step="0.1" value="1.5"></label></fieldset>
+    <fieldset id="ch"><legend>Pengaturan cetak</legend><label>Orientasi <select id="chorientasi"><option>Potret</option><option>Lanskap</option></select></label><label>Kertas <select id="chkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="chkiri" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin kanan (cm) <input id="chkanan" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin atas (cm) <input id="chatas" type="number" min="0" max="5" step="0.1" value="1.5"></label><label>Margin bawah (cm) <input id="chbawah" type="number" min="0" max="5" step="0.1" value="1.5"></label></fieldset>
     <button class="alt" onclick="unduh('xlsx')">Unduh Excel</button>
     <button class="alt" onclick="unduh('pdf')">Unduh PDF</button>
     <div class="tabel"><table id="tHarian"></table></div>
@@ -151,6 +166,9 @@
       <input id="tNama" placeholder="Nama Kepala">
       <input id="tNip" inputmode="numeric" placeholder="NIP Kepala (jika ada)">
       <button onclick="simpanAtasan()">Simpan data atasan</button>
+      <h1>Password layar penuh</h1>
+      <input id="kPass" type="password" placeholder="Password baru (min. 4 karakter)">
+      <button onclick="simpanKunci()">Simpan password layar</button>
     </div>
     <div id="mTukin"><h1>Tunjangan kinerja</h1>
       <p>Potongan = persentase × total Tukin × jumlah kejadian. Izin tidak dipotong.</p>
@@ -166,9 +184,30 @@
       <button class="alt" onclick="unduhTukin('pdf')">Unduh PDF</button>
       <div class="tabel"><table id="tTukin"></table></div>
     </div>
+    <div id="mLisensi"><h1>Lisensi</h1>
+      <input id="liNama" placeholder="Nama pengguna">
+      <label>Tanggal mulai <input id="liMulai" type="date"></label>
+      <label>Tanggal akhir <input id="liAkhir" type="date"></label>
+      <button onclick="buatLisensi()">Buat kode lisensi</button>
+      <div class="tabel"><table id="tLisensi"></table></div>
+    </div>
     <button class="alt" onclick="logout()">Keluar</button>
   </section>
 </main>
+<div id="layar" class="kunci hide"><div>
+  <h1>Layar terkunci</h1>
+  <button class="utama" onclick="penuh()">Kembali ke layar penuh</button>
+  <input id="pLayar" type="password" placeholder="Password dari admin">
+  <button class="alt utama" onclick="bukaLayar()">Buka kunci</button>
+  <button class="alt utama" onclick="$('layar').classList.add('hide')">Tutup</button>
+</div></div>
+<div id="lisensi" class="kunci hide"><div>
+  <h1>Aplikasi terkunci</h1>
+  <p>Lisensi belum aktif atau sudah berakhir.</p>
+  <input id="kode" placeholder="Kode dari superadmin" autocapitalize="characters">
+  <button class="utama" onclick="aktifkan()">Aktifkan</button>
+  <button class="alt" onclick="$('lisensi').classList.add('hide'); tampil('masuk')">Login superadmin</button>
+</div></div>
 
 <script>
   const $ = id => document.getElementById(id);
@@ -176,7 +215,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycbwzFRS64S3IbRKyP-IwJbUnE0BPjqOu3mQW8AgDJkl2HcaFUbHQxIBp6qfE6bvVaQt9NA/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxShdMZoInwJYQN-qckH3rHZS-fUPtRjjPlIG2JfBJInOPSHuGhg28CuTcWypuMO8rH/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -195,7 +234,7 @@
     return h.data;
   }
   function menu(id) {
-    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin', 'mSekolah', 'mTukin'].forEach(m => {
+    ['mGuru', 'mJadwal', 'mHarian', 'mBulan', 'mLokasi', 'mAdmin', 'mSekolah', 'mTukin', 'mLisensi'].forEach(m => {
       $(m).classList.toggle('hide', m !== id);
       document.querySelector(`nav button[onclick*="${m}"]`).classList.toggle('alt', m !== id);
     });
@@ -269,6 +308,11 @@
     await bukaAdmin();
   }
   async function bukaAdmin() {
+    const superadmin = await panggil('peran', token);
+    if (!superadmin && !(await panggil('statusLisensi')).aktif) { await logout(); return; }
+    $('lisensi').classList.add('hide');
+    $('bLisensi').classList.toggle('hide', !superadmin);
+    if (superadmin) gambarLisensi(await panggil('daftarLisensi', token));
     $('siapa').textContent = 'Login sebagai: ' + await panggil('sesi', token);
     $('tHarian').textContent = '';
     const d = new Date(), hari = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -287,7 +331,7 @@
     formAdmin();
     const gagal = [];
     for (const [nama, fn, gambar] of [
-      ['versi', 'versi', v => { if (v !== 17) throw new Error('versi lama'); }],
+      ['versi', 'versi', v => { if (v !== 18) throw new Error('versi lama'); }],
       ['data guru', 'daftarGuru', gambarGuru], ['jadwal', 'getJadwal', gambarJadwal],
       ['lokasi', 'getLokasi', gambarLokasi], ['hari libur', 'getLibur', gambarLibur],
       ['administrator', 'daftarAdmin', gambarAdmin], ['data atasan', 'getAtasan', isiAtasan]]) {
@@ -621,7 +665,7 @@
     await panggil('setAtasan', token, ...Object.values(ATASAN).map(id => $(id).value));
     info('Data atasan tersimpan.');
   }
-  const SETELAN = ['kertas', 'kiri', 'kanan', 'atas', 'bawah'];
+  const SETELAN = ['orientasi', 'kertas', 'kiri', 'kanan', 'atas', 'bawah'];
   const cetak = p => Object.fromEntries(SETELAN.map(k => [k, $(p + k).value]));
   ['ch', 'cb'].forEach(p => { // setelan diingat di perangkat ini
     try {
@@ -645,10 +689,82 @@
     await panggil('keluar', token).catch(() => {});
     akhiriSesi();
     tampil('guru');
+    cekLisensi();
   }
   // Pulihkan sesi setelah halaman dimuat ulang
   token = sessionStorage.getItem('token') || '';
   if (token) bukaAdmin().catch(() => {});
+  // ---------- Lisensi ----------
+  async function cekLisensi() {
+    const l = await panggil('statusLisensi').catch(() => null);
+    if (l) $('lisensi').classList.toggle('hide', l.aktif || !!token);
+  }
+  async function aktifkan() {
+    await panggil('aktifkanLisensi', $('kode').value);
+    $('kode').value = '';
+    $('lisensi').classList.add('hide');
+    info('Lisensi aktif.');
+  }
+  function gambarLisensi(data) {
+    $('tLisensi').textContent = '';
+    data.forEach(l => {
+      const tr = $('tLisensi').insertRow();
+      [l.nama, l.mulai, l.akhir, l.kode].forEach(x => sel(tr, x));
+      sel(tr, tombolYakin('Hapus', async () => gambarLisensi(await panggil('hapusLisensi', token, l.kode))));
+    });
+  }
+  async function buatLisensi() {
+    gambarLisensi(await panggil('buatLisensi', token, $('liNama').value, $('liMulai').value, $('liAkhir').value));
+    info('Kode dibuat. Berikan kepada pengguna.');
+  }
+  pasangHalaman('tLisensi', 0);
+  // ---------- Layar penuh terkunci ----------
+  const terkunci = () => localStorage.getItem('kunciLayar') === '1';
+  function tandaiKunci(ya) {
+    localStorage.setItem('kunciLayar', ya ? '1' : '');
+    $('keAdmin').classList.toggle('hide', ya);
+    $('bPenuh').textContent = ya ? '🔓 Buka layar' : '⛶ Layar penuh';
+  }
+  function penuh() {
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    $('layar').classList.add('hide');
+  }
+  async function kunciLayar() {
+    if (terkunci()) return $('layar').classList.remove('hide');
+    penuh();
+    try { await panggil('cekKunci', null); tandaiKunci(true); }
+    catch (e) { if (document.fullscreenElement) document.exitFullscreen(); }
+  }
+  async function bukaLayar() {
+    await panggil('cekKunci', $('pLayar').value);
+    $('pLayar').value = '';
+    tandaiKunci(false);
+    $('layar').classList.add('hide');
+    if (document.fullscreenElement) document.exitFullscreen();
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && terkunci()) $('layar').classList.remove('hide');
+  });
+  async function simpanKunci() {
+    await panggil('setKunci', token, $('kPass').value);
+    $('kPass').value = '';
+    info('Password layar tersimpan.');
+  }
+  // Saat terkunci, refresh tanpa memuat ulang agar tetap layar penuh
+  function segarkan() {
+    if (!terkunci()) return location.reload();
+    selesai();
+    info('');
+    cekLisensi();
+  }
+  setInterval(() => {
+    const d = new Date();
+    $('jam').textContent = d.toLocaleTimeString('id-ID');
+    $('tgl').textContent = d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }, 1000);
+  if (terkunci()) { tandaiKunci(true); $('layar').classList.remove('hide'); }
+  cekLisensi();
 </script>
 </body>
 </html>
