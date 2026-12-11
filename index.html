@@ -66,7 +66,7 @@
     <hr style="border:0; border-top:1px solid #e3eeec">
     <button class="alt" onclick="segarkan()">↻ Refresh</button>
     <button class="alt" id="bPenuh" onclick="kunciLayar()">⛶ Layar penuh</button>
-    <button class="alt" id="keAdmin" onclick="tampil('masuk')">Login admin</button>
+    <button class="alt" id="keAdmin" onclick="tampil('masuk')">Login /button>
   </section>
 
   <section id="masuk" class="hide">
@@ -87,7 +87,7 @@
       <button onclick="menu('mLokasi')">Lokasi</button>
       <button onclick="menu('mAdmin')">Administrator</button>
       <button onclick="menu('mSekolah')">Identitas</button>
-      <button onclick="menu('mTukin')">    </button>
+      <button onclick="menu('mTukin')">      </button>
       <button onclick="menu('mBackup')">Backup data</button>
       <button id="bLisensi" class="hide" onclick="menu('mLisensi')">Lisensi</button>
     </nav>
@@ -103,6 +103,10 @@
     <button class="alt" onclick="isiForm()">Kosongkan</button>
     <p><button class="alt" onclick="template()">Unduh format Excel</button>
     <label>Unggah data pegawai (.xlsx) <input type="file" accept=".xlsx,.xls" onchange="impor(this)"></label></p>
+    <h2>Unduh semua data pegawai</h2>
+    <fieldset id="cp"><legend>Pengaturan cetak</legend><label>Orientasi <select id="cporientasi"><option>Potret</option><option>Lanskap</option></select></label><label>Kertas <select id="cpkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="cpkiri" type="number" min="0" max="5" step="0.1" value="1"></label><label>Margin kanan (cm) <input id="cpkanan" type="number" min="0" max="5" step="0.1" value="1"></label><label>Margin atas (cm) <input id="cpatas" type="number" min="0" max="5" step="0.1" value="1"></label><label>Margin bawah (cm) <input id="cpbawah" type="number" min="0" max="5" step="0.1" value="1"></label></fieldset>
+    <button onclick="unduhPegawai('xlsx')">Unduh Excel</button>
+    <button onclick="unduhPegawai('pdf')">Unduh PDF</button>
     <div class="tabel"><table id="tGuru"></table></div>
 
     </div>
@@ -111,6 +115,10 @@
     <select id="pilihShift" onchange="gambarJadwal()"><option value="1">Shift 1</option><option value="2">Shift 2</option><option value="3">Shift 3</option></select>
     <div class="tabel"><table id="tJadwal"></table></div>
     <button onclick="simpanJadwal()">Simpan jadwal</button>
+    <h2>Unduh jadwal bulanan (semua shift)</h2>
+    <input id="jBulan" type="month">
+    <fieldset id="cj"><legend>Pengaturan cetak</legend><label>Orientasi <select id="cjorientasi"><option>Potret</option><option>Lanskap</option></select></label><label>Kertas <select id="cjkertas"><option>A4</option><option>F4</option></select></label><label>Margin kiri (cm) <input id="cjkiri" type="number" min="0" max="5" step="0.1" value="1"></label><label>Margin kanan (cm) <input id="cjkanan" type="number" min="0" max="5" step="0.1" value="1"></label><label>Margin atas (cm) <input id="cjatas" type="number" min="0" max="5" step="0.1" value="1"></label><label>Margin bawah (cm) <input id="cjbawah" type="number" min="0" max="5" step="0.1" value="1"></label></fieldset>
+    <button onclick="unduhJadwal()">Unduh jadwal PDF</button>
     <h1>Hari libur</h1>
     <input id="lTgl" type="date">
     <input id="lKet" placeholder="Keterangan, contoh: Libur semester" maxlength="60">
@@ -227,7 +235,7 @@
 
   const info = t => { $('pesan').textContent = t; if (t) scrollTo(0, 0); };
   // GANTI dengan URL deployment Apps Script (berakhiran /exec)
-  const API_URL = 'https://script.google.com/macros/s/AKfycby0Z3xQv2rO3CncmatEDWjR23lWXGVnZmUBuwnkQqqybr3oZKOaOxpdmPxfuHeTmjobvg/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbwUhIod7LrLX3l5FOaj5Jcixl2z-fhFARmmww6n7KBSVYtVwWVIMH3C65ZZoJ_YvjwVWA/exec';
   async function panggil(fn, ...args) {
     info('Memproses…');
     let h;
@@ -358,7 +366,7 @@
     const d = new Date(), hari = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     $('dari').value = hari.slice(0, 8) + '01';
     $('sampai').value = hari;
-    $('bulan').value = $('kBulan').value = hari.slice(0, 7);
+    $('bulan').value = $('kBulan').value = $('jBulan').value = hari.slice(0, 7);
     $('tTukin').textContent = '';
     $('tBulan').textContent = '';
     tampil('admin');
@@ -371,7 +379,7 @@
     formAdmin();
     const gagal = [];
     for (const [nama, fn, gambar] of [
-      ['versi', 'versi', v => { if (v !== 19) throw new Error('versi lama'); }],
+      ['versi', 'versi', v => { if (v !== 20) throw new Error('versi lama'); }],
       ['data guru', 'daftarGuru', gambarGuru], ['jadwal', 'getJadwal', gambarJadwal],
       ['lokasi', 'getLokasi', gambarLokasi], ['hari libur', 'getLibur', gambarLibur],
       ['administrator', 'daftarAdmin', gambarAdmin], ['data atasan', 'getAtasan', isiAtasan]]) {
@@ -707,7 +715,7 @@
   }
   const SETELAN = ['orientasi', 'kertas', 'kiri', 'kanan', 'atas', 'bawah'];
   const cetak = p => Object.fromEntries(SETELAN.map(k => [k, $(p + k).value]));
-  ['ch', 'cb'].forEach(p => { // setelan diingat di perangkat ini
+  ['ch', 'cb', 'cp', 'cj'].forEach(p => { // setelan diingat di perangkat ini
     try {
       Object.entries(JSON.parse(localStorage.getItem(p)) || {}).forEach(([k, v]) => $(p + k).value = v);
     } catch (e) {}
@@ -735,6 +743,12 @@
     $('fRestore').value = '';
     await muatData();
     info(hasil);
+  }
+  async function unduhPegawai(format) {
+    simpanFile(await panggil('unduhPegawai', token, format, cetak('cp')));
+  }
+  async function unduhJadwal() {
+    simpanFile(await panggil('unduhJadwal', token, $('jBulan').value, cetak('cj')));
   }
   function simpanFile(f) {
     const a = document.createElement('a');
